@@ -14,7 +14,7 @@ function createAuthRouter({ UserModel, config, csrf }) {
   const authenticate = createAuthenticate({ UserModel, config })
   const authCookieOptions = {
     httpOnly: true,
-    sameSite: 'lax',
+    sameSite: config.cookieSecure ? 'none' : 'lax',
     secure: config.cookieSecure,
     path: '/',
   }

@@ -11,7 +11,7 @@ function createCsrfProtection(config) {
     cookieName: 'fixflow_csrf',
     cookieOptions: {
       httpOnly: true,
-      sameSite: 'lax',
+      sameSite: config.cookieSecure ? 'none' : 'lax',
       secure: config.cookieSecure,
       path: '/',
       maxAge: config.csrfSessionMaxAgeMs,
@@ -27,7 +27,7 @@ function createCsrfProtection(config) {
       sessionId = crypto.randomUUID()
       res.cookie(CSRF_SESSION_COOKIE, sessionId, {
         httpOnly: true,
-        sameSite: 'lax',
+        sameSite: config.cookieSecure ? 'none' : 'lax',
         secure: config.cookieSecure,
         path: '/',
         maxAge: config.csrfSessionMaxAgeMs,
