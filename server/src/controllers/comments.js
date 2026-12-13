@@ -1,6 +1,7 @@
 const mongoose = require('mongoose')
 const AppError = require('../lib/AppError')
 const { combineFilters, visibleIssuesFilter } = require('../lib/issueAccess')
+const { createNotifications } = require('../lib/notificationEvents')
 const {
   validateCommentInput,
   validateCommentQuery,
@@ -11,7 +12,13 @@ function referenceId(value) {
   return value?._id || value?.id || value
 }
 
-function createCommentController({ IssueModel, CommentModel, ActivityModel }) {
+function createCommentController({
+  IssueModel,
+  CommentModel,
+  ActivityModel,
+  NotificationModel,
+  UserModel,
+}) {
   async function accessibleIssue(issueId, user) {
     const id = validateIssueId(issueId)
     const issue = await IssueModel.findOne(combineFilters(
@@ -49,6 +56,8 @@ function createCommentController({ IssueModel, CommentModel, ActivityModel }) {
   async function createComment(req, res) {
     const issue = await accessibleIssue(req.params.issueId, req.user)
     const { text } = validateCommentInput(req.body)
+    const existingComments = await CommentModel.find({ issue: issue._id })
+    const priorAuthors = existingComments.map((comment) => referenceId(comment.author))
     const comment = await CommentModel.create({
       issue: issue._id,
       author: req.user.id,
@@ -60,6 +69,18 @@ function createCommentController({ IssueModel, CommentModel, ActivityModel }) {
       actor: req.user.id,
       action: 'comment_created',
       details: { commentId: String(comment._id) },
+    })
+    await createNotifications({
+      actorId: req.user.id,
+      issueId: issue._id,
+      NotificationModel,
+      recipientIds: [
+        issue.reporter,
+        issue.assignedTechnician,
+        ...priorAuthors,
+      ],
+      type: 'comment',
+      UserModel,
     })
 
     await comment.populate('author', 'name')

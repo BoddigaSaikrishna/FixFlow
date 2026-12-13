@@ -7,6 +7,7 @@ const ActivityModel = require('./models/Activity')
 const CommentModel = require('./models/Comment')
 const IssueModel = require('./models/Issue')
 const UserModel = require('./models/User')
+const NotificationModel = require('./models/Notification')
 const { createAuthenticate } = require('./middleware/authenticate')
 const { attachCsrfSession, createCsrfProtection } = require('./middleware/csrfProtection')
 const errorHandler = require('./middleware/errorHandler')
@@ -18,6 +19,9 @@ const createCommentsRouter = require('./routes/comments')
 const healthRoute = require('./routes/health')
 const createIssuesRouter = require('./routes/issues')
 const createUsersRouter = require('./routes/users')
+const createTeamRouter = require('./routes/team')
+const createNotificationsRouter = require('./routes/notifications')
+const createSearchRouter = require('./routes/search')
 
 function createApp({
   User = UserModel,
@@ -25,6 +29,7 @@ function createApp({
   Activity = ActivityModel,
   Comment = CommentModel,
   Issue = IssueModel,
+  Notification = NotificationModel,
   config = getAuthConfig(),
 } = {}) {
   const app = express()
@@ -69,6 +74,7 @@ function createApp({
       IssueModel: Issue,
       UserModel: User,
       ActivityModel: Activity,
+      NotificationModel: Notification,
       csrf,
     }),
   )
@@ -78,6 +84,8 @@ function createApp({
       IssueModel: Issue,
       CommentModel: Comment,
       ActivityModel: Activity,
+      NotificationModel: Notification,
+      UserModel: User,
       authenticate,
       csrf,
     }),
@@ -97,6 +105,28 @@ function createApp({
       UserModel: User,
       authenticate,
     }),
+  )
+  app.use(
+    '/api',
+    createTeamRouter({
+      IssueModel: Issue,
+      UserModel: User,
+      authenticate,
+    }),
+  )
+  app.use(
+    '/api',
+    createNotificationsRouter({
+      IssueModel: Issue,
+      NotificationModel: Notification,
+      authenticate,
+      csrf,
+    }),
+  )
+  app.use(
+    '/api/search',
+    authenticate,
+    createSearchRouter({ IssueModel: Issue, UserModel: User }),
   )
   app.use('/api', healthRoute)
   app.use((_req, res) => {

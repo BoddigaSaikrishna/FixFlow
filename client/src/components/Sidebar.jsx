@@ -1,19 +1,31 @@
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, useLocation } from 'react-router-dom'
 import Icon from './Icon.jsx'
 
 const navigation = [
   { label: 'Overview', icon: 'grid', to: '/' },
   { label: 'Issues', icon: 'activity', to: '/issues' },
-  { label: 'My Tasks', icon: 'checkCircle' },
-  { label: 'Team', icon: 'users' },
+  { label: 'My Tasks', icon: 'checkCircle', to: '/my-tasks' },
+  { label: 'Team', icon: 'users', to: '/team' },
   { label: 'Reports', icon: 'layers', to: '/analytics' },
-  { label: 'Settings', icon: 'settings' },
+  { label: 'Settings', icon: 'settings', to: '/settings' },
 ]
 
-function Sidebar({ activeSection, isOpen, onLogout, onNavigate, user }) {
+function Sidebar({ isOpen, onLogout, onNavigate, user }) {
   const [logoutError, setLogoutError] = useState('')
   const [isLoggingOut, setIsLoggingOut] = useState(false)
+  const { pathname } = useLocation()
+
+  useEffect(() => {
+    if (!isOpen) return undefined
+
+    function handleKeyDown(event) {
+      if (event.key === 'Escape') onNavigate()
+    }
+
+    document.addEventListener('keydown', handleKeyDown)
+    return () => document.removeEventListener('keydown', handleKeyDown)
+  }, [isOpen, onNavigate])
 
   async function handleLogout() {
     setLogoutError('')
@@ -35,9 +47,16 @@ function Sidebar({ activeSection, isOpen, onLogout, onNavigate, user }) {
     .map((part) => part[0].toUpperCase())
     .join('')
 
+  function isActivePath(path) {
+    if (path === '/') return pathname === '/'
+    if (path === '/issues') return pathname.startsWith('/issues')
+    return pathname === path || pathname.startsWith(`${path}/`)
+  }
+
   return (
     <aside
       aria-label="Main sidebar"
+      id="main-sidebar"
       className={`fixed inset-y-0 left-0 z-40 flex w-[260px] flex-col border-r border-slate-200 bg-white transition-transform duration-300 ease-out lg:translate-x-0 ${
         isOpen
           ? 'visible translate-x-0'
@@ -68,9 +87,9 @@ function Sidebar({ activeSection, isOpen, onLogout, onNavigate, user }) {
         </p>
         <nav aria-label="Primary navigation" className="mt-3 space-y-1">
           {navigation.map((item) => {
-            const isActive = activeSection === item.label
+            const isActive = isActivePath(item.to)
 
-            return item.to ? (
+            return (
               <Link
                 aria-current={isActive ? 'page' : undefined}
                 className={`group flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-medium transition ${
@@ -79,7 +98,7 @@ function Sidebar({ activeSection, isOpen, onLogout, onNavigate, user }) {
                     : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
                 }`}
                 key={item.label}
-                onClick={() => onNavigate(item.label)}
+                onClick={onNavigate}
                 to={item.to}
               >
                 <Icon
@@ -92,35 +111,13 @@ function Sidebar({ activeSection, isOpen, onLogout, onNavigate, user }) {
                 />
                 <span className="flex-1">{item.label}</span>
               </Link>
-            ) : (
-              <button
-                aria-current={isActive ? 'page' : undefined}
-                className={`group flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-medium transition ${
-                  isActive
-                    ? 'bg-indigo-50 text-indigo-700'
-                    : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
-                }`}
-                key={item.label}
-                onClick={() => onNavigate(item.label)}
-                type="button"
-              >
-                <Icon
-                  className={`size-[18px] ${
-                    isActive ? 'text-indigo-600' : 'text-slate-400 group-hover:text-slate-600'
-                  }`}
-                  name={item.icon}
-                />
-                <span className="flex-1">{item.label}</span>
-              </button>
             )
           })}
           {user?.role === 'Admin' && (
             <Link
               className="group flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-medium text-slate-600 transition hover:bg-slate-50 hover:text-slate-900"
-              onClick={() => {
-                setLogoutError('')
-                onNavigate('Overview')
-              }}
+              aria-current={pathname.startsWith('/admin/users') ? 'page' : undefined}
+              onClick={onNavigate}
               to="/admin/users"
             >
               <Icon
@@ -141,9 +138,9 @@ function Sidebar({ activeSection, isOpen, onLogout, onNavigate, user }) {
             </span>
             <div className="min-w-0">
               <p className="truncate text-xs font-semibold text-slate-800">
-                Northstar Facilities
+                Maintenance workspace
               </p>
-              <p className="mt-0.5 text-[11px] text-slate-500">Pro workspace</p>
+              <p className="mt-0.5 text-[11px] text-slate-500">FixFlow issue management</p>
             </div>
           </div>
         </div>

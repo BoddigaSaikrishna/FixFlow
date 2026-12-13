@@ -2,9 +2,20 @@ const express = require('express')
 const { createIssueController } = require('../controllers/issues')
 const requireRoles = require('../middleware/authorizeRole')
 
-function createIssuesRouter({ IssueModel, UserModel, ActivityModel, csrf }) {
+function createIssuesRouter({
+  IssueModel,
+  UserModel,
+  ActivityModel,
+  NotificationModel,
+  csrf,
+}) {
   const router = express.Router()
-  const controller = createIssueController({ IssueModel, UserModel, ActivityModel })
+  const controller = createIssueController({
+    IssueModel,
+    UserModel,
+    ActivityModel,
+    NotificationModel,
+  })
 
   router.get('/summary', controller.getSummary)
   router.get('/', controller.listIssues)

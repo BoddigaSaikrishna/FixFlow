@@ -151,6 +151,123 @@ test('Admin can create, read, update, assign, and delete issues', async () => {
   }
 })
 
+test('issue due dates and tags validate, persist, filter, and remain role-protected', async () => {
+  const api = await createAuthTestServer()
+
+  try {
+    const reporter = await createUser('Reporter', 'metadata-reporter@example.com')
+    const technician = await createUser('Technician', 'metadata-tech@example.com')
+    const reporterSession = await signIn(api, reporter)
+    const day = new Date()
+    const dateString = (offset) => {
+      const date = new Date(Date.UTC(
+        day.getUTCFullYear(),
+        day.getUTCMonth(),
+        day.getUTCDate() + offset,
+      ))
+      return date.toISOString().slice(0, 10)
+    }
+
+    const overdueResponse = await issueRequest(api, reporterSession, '/api/issues', {
+      method: 'POST',
+      body: issueDetails({
+        title: 'Overdue tagged issue',
+        dueDate: dateString(-1),
+        tags: ['water', 'urgent'],
+      }),
+    })
+    const overdueIssue = (await overdueResponse.json()).issue
+    assert.equal(overdueResponse.status, 201)
+    assert.equal(overdueIssue.dueDate.slice(0, 10), dateString(-1))
+    assert.deepEqual(overdueIssue.tags, ['water', 'urgent'])
+
+    const todayResponse = await issueRequest(api, reporterSession, '/api/issues', {
+      method: 'POST',
+      body: issueDetails({
+        title: 'Issue due today',
+        dueDate: dateString(0),
+        tags: [],
+      }),
+    })
+    assert.equal(todayResponse.status, 201)
+
+    const upcomingResponse = await issueRequest(api, reporterSession, '/api/issues', {
+      method: 'POST',
+      body: issueDetails({
+        title: 'Upcoming maintenance issue',
+        dueDate: dateString(1),
+      }),
+    })
+    assert.equal(upcomingResponse.status, 201)
+
+    const overdueList = await issueRequest(api, reporterSession, '/api/issues?dueDate=overdue')
+    assert.deepEqual((await overdueList.json()).issues.map((issue) => issue.title), [
+      'Overdue tagged issue',
+    ])
+    const todayList = await issueRequest(api, reporterSession, '/api/issues?dueDate=today')
+    assert.deepEqual((await todayList.json()).issues.map((issue) => issue.title), [
+      'Issue due today',
+    ])
+    const upcomingList = await issueRequest(api, reporterSession, '/api/issues?dueDate=upcoming')
+    assert.deepEqual((await upcomingList.json()).issues.map((issue) => issue.title), [
+      'Upcoming maintenance issue',
+    ])
+
+    const updateResponse = await issueRequest(
+      api,
+      reporterSession,
+      `/api/issues/${overdueIssue.id}`,
+      {
+        method: 'PATCH',
+        body: { dueDate: dateString(2), tags: ['water', 'resolved-check'] },
+      },
+    )
+    const updatedIssue = (await updateResponse.json()).issue
+    assert.equal(updateResponse.status, 200)
+    assert.equal(updatedIssue.dueDate.slice(0, 10), dateString(2))
+    assert.deepEqual(updatedIssue.tags, ['water', 'resolved-check'])
+    assert.ok([...FakeActivity.records.values()].some((activity) =>
+      activity.action === 'issue_due_date_changed',
+    ))
+    assert.ok([...FakeActivity.records.values()].some((activity) =>
+      activity.action === 'issue_tags_changed',
+    ))
+
+    const invalidDate = await issueRequest(api, reporterSession, '/api/issues', {
+      method: 'POST',
+      body: issueDetails({ dueDate: '2025-02-30' }),
+    })
+    assert.equal(invalidDate.status, 400)
+    assert.equal((await invalidDate.json()).error.code, 'INVALID_DUE_DATE')
+
+    const duplicateTags = await issueRequest(api, reporterSession, '/api/issues', {
+      method: 'POST',
+      body: issueDetails({ tags: ['Safety', ' safety '] }),
+    })
+    assert.equal(duplicateTags.status, 400)
+    assert.equal((await duplicateTags.json()).error.code, 'INVALID_TAGS')
+
+    const admin = await createUser('Admin', 'metadata-admin@example.com')
+    const adminSession = await signIn(api, admin)
+    const assigned = await issueRequest(api, adminSession, '/api/issues', {
+      method: 'POST',
+      body: issueDetails({ assignedTechnician: technician.id }),
+    })
+    const assignedIssue = (await assigned.json()).issue
+    const technicianSession = await signIn(api, technician)
+    const forbiddenMetadataChange = await issueRequest(
+      api,
+      technicianSession,
+      `/api/issues/${assignedIssue.id}`,
+      { method: 'PATCH', body: { tags: ['unauthorized'] } },
+    )
+    assert.equal(forbiddenMetadataChange.status, 400)
+    assert.equal((await forbiddenMetadataChange.json()).error.code, 'INVALID_ISSUE_FIELD')
+  } finally {
+    await api.close()
+  }
+})
+
 test('comments are issue-scoped, author-controlled, moderated by Admin, and activity is chronological', async () => {
   const api = await createAuthTestServer()
 

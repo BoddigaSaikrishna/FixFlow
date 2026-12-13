@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { apiRequest } from '../lib/api.js'
-import { formatIssueDate, issueUserName } from '../lib/issues.js'
+import { formatDueDate, formatIssueDate, issueUserName } from '../lib/issues.js'
 import { useAuth } from '../context/useAuth.js'
 import IssueActivityTimeline from '../components/IssueActivityTimeline.jsx'
 import IssueComments from '../components/IssueComments.jsx'
@@ -110,12 +110,25 @@ function IssueDetailsPage() {
                 <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-slate-600">{issue.description}</p>
               </div>
 
-              <dl className="mt-6 grid gap-5 border-t border-slate-100 pt-5 sm:grid-cols-2 lg:grid-cols-4">
+              <dl className="mt-6 grid gap-5 border-t border-slate-100 pt-5 sm:grid-cols-2 lg:grid-cols-5">
                 <Detail label="Reported by" value={issueUserName(issue.reporter)} />
                 <Detail label="Assigned technician" value={issueUserName(issue.assignedTechnician)} />
+                <Detail label="Due date" value={formatDueDate(issue.dueDate)} />
                 <Detail label="Created" value={formatIssueDate(issue.createdAt)} />
                 <Detail label="Last updated" value={formatIssueDate(issue.updatedAt)} />
               </dl>
+              {issue.tags?.length > 0 && (
+                <div className="mt-5 border-t border-slate-100 pt-5">
+                  <h2 className="text-sm font-semibold text-slate-900">Tags</h2>
+                  <ul className="mt-2 flex flex-wrap gap-2">
+                    {issue.tags.map((tag) => (
+                      <li className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700" key={tag}>
+                        {tag}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
 
               <div className="mt-6 flex flex-wrap gap-3 border-t border-slate-100 pt-5">
                 {canManage && (

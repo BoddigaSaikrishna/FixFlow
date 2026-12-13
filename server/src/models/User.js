@@ -29,6 +29,11 @@ const userSchema = new mongoose.Schema(
       required: true,
       default: 'Reporter',
     },
+    notificationPreferences: {
+      assignments: { type: Boolean, default: true },
+      statusChanges: { type: Boolean, default: true },
+      comments: { type: Boolean, default: true },
+    },
     createdAt: {
       type: Date,
       default: Date.now,

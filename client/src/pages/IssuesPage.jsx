@@ -12,6 +12,7 @@ function IssuesPage() {
     status: '',
     priority: '',
     category: '',
+    dueDate: '',
     assignedTechnician: '',
     sortBy: 'createdAt',
     sortOrder: 'desc',
@@ -136,6 +137,18 @@ function IssuesPage() {
           <FilterSelect label="Status" name="status" onChange={updateFilter} options={issueStatuses} value={filters.status} />
           <FilterSelect label="Priority" name="priority" onChange={updateFilter} options={issuePriorities} value={filters.priority} />
           <FilterSelect label="Category" name="category" onChange={updateFilter} options={issueCategories} value={filters.category} />
+          <FilterSelect
+            label="Due date"
+            name="dueDate"
+            onChange={updateFilter}
+            options={[
+              { label: 'Overdue', value: 'overdue' },
+              { label: 'Due today', value: 'today' },
+              { label: 'Upcoming', value: 'upcoming' },
+              { label: 'No due date', value: 'none' },
+            ]}
+            value={filters.dueDate}
+          />
           {user?.role === 'Admin' && (
             <label>
               <span className="mb-1 block text-xs font-medium text-slate-600">Assigned technician</span>
@@ -205,7 +218,11 @@ function FilterSelect({ label, name, onChange, options, value }) {
       <span className="mb-1 block text-xs font-medium text-slate-600">{label}</span>
       <select className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm" name={name} onChange={onChange} value={value}>
         <option value="">All</option>
-        {options.map((option) => <option key={option} value={option}>{option}</option>)}
+        {options.map((option) => {
+          const value = typeof option === 'string' ? option : option.value
+          const label = typeof option === 'string' ? option : option.label
+          return <option key={value} value={value}>{label}</option>
+        })}
       </select>
     </label>
   )

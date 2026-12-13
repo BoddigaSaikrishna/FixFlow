@@ -8,6 +8,9 @@ import IssueDetailsPage from '../pages/IssueDetailsPage.jsx'
 import IssueEditorPage from '../pages/IssueEditorPage.jsx'
 import IssuesPage from '../pages/IssuesPage.jsx'
 import AnalyticsPage from '../pages/AnalyticsPage.jsx'
+import MyTasksPage from '../pages/MyTasksPage.jsx'
+import TeamPage from '../pages/TeamPage.jsx'
+import SettingsPage from '../pages/SettingsPage.jsx'
 import App from '../App.jsx'
 import ProtectedRoute from './ProtectedRoute.jsx'
 
@@ -49,6 +52,33 @@ function AppRoutes() {
         element={
           <ProtectedRoute>
             <IssuesPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/my-tasks"
+        element={
+          <ProtectedRoute>
+            <MyTasksPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/team"
+        element={
+          <ProtectedRoute>
+            <TeamPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/settings"
+        element={
+          <ProtectedRoute>
+            <SettingsPage />
           </ProtectedRoute>
         }
       />

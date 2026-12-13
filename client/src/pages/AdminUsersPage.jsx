@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { useAuth } from '../context/useAuth.js'
 import { apiRequest } from '../lib/api.js'
 
 const roles = ['Admin', 'Reporter', 'Technician']
 
 function AdminUsersPage() {
+  const { user: currentUser, updateUser } = useAuth()
   const [users, setUsers] = useState([])
   const [roleDrafts, setRoleDrafts] = useState({})
   const [form, setForm] = useState({
@@ -83,6 +85,9 @@ function AdminUsersPage() {
       setUsers((current) =>
         current.map((item) => (item.id === user.id ? response.user : item)),
       )
+      if (String(currentUser.id) === String(response.user.id)) {
+        updateUser(response.user)
+      }
       setNotice(`Updated ${response.user.name} to ${response.user.role}.`)
     } catch (requestError) {
       setError(requestError.message)

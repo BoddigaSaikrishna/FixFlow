@@ -72,6 +72,8 @@ test('MongoDB persists an issue and populates its reporter', { skip: !testUri },
       priority: 'Low',
       status: 'Open',
       reporter: user._id,
+      dueDate: new Date('2026-12-31T00:00:00.000Z'),
+      tags: ['integration', 'maintenance'],
     })
     issueId = issue._id
 
@@ -80,6 +82,8 @@ test('MongoDB persists an issue and populates its reporter', { skip: !testUri },
     assert.equal(persistedIssue.title, issue.title)
     assert.equal(persistedIssue.reporter.name, user.name)
     assert.equal(persistedIssue.reporter.role, 'Reporter')
+    assert.equal(persistedIssue.dueDate.toISOString(), '2026-12-31T00:00:00.000Z')
+    assert.deepEqual(persistedIssue.tags, ['integration', 'maintenance'])
     assert.equal((await User.findById(userId)).password, undefined)
   } finally {
     if (issueId) {

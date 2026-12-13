@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { formatIssueDate, issueUserName } from '../lib/issues.js'
+import { formatDueDate, formatIssueDate, issueUserName } from '../lib/issues.js'
 
 function PriorityBadge({ priority }) {
   const styles = {
@@ -44,7 +44,7 @@ function IssueTable({ issues, isLoading = false, searchQuery = '' }) {
   return (
     <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm shadow-slate-200/40">
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[720px] border-collapse text-left">
+        <table className="w-full min-w-[820px] border-collapse text-left">
           <thead>
             <tr className="border-b border-slate-100 bg-slate-50/80">
               <th
@@ -75,6 +75,12 @@ function IssueTable({ issues, isLoading = false, searchQuery = '' }) {
                 className="px-4 py-3.5 text-[10px] font-bold uppercase tracking-[0.1em] text-slate-400"
                 scope="col"
               >
+                Due date
+              </th>
+              <th
+                className="px-4 py-3.5 text-[10px] font-bold uppercase tracking-[0.1em] text-slate-400"
+                scope="col"
+              >
                 Updated
               </th>
             </tr>
@@ -82,7 +88,7 @@ function IssueTable({ issues, isLoading = false, searchQuery = '' }) {
           <tbody className="divide-y divide-slate-100">
             {isLoading && (
               <tr>
-                <td className="px-5 py-12 text-center text-sm text-slate-500" colSpan="5">
+                <td className="px-5 py-12 text-center text-sm text-slate-500" colSpan="6">
                   Loading issues…
                 </td>
               </tr>
@@ -100,6 +106,15 @@ function IssueTable({ issues, isLoading = false, searchQuery = '' }) {
                     <p className="mt-1 text-xs text-slate-400">
                       #{String(issue.id || issue._id).slice(-8)} <span className="px-1">·</span> {issue.category}
                     </p>
+                    {issue.tags?.length > 0 && (
+                      <div className="mt-2 flex flex-wrap gap-1">
+                        {issue.tags.map((tag) => (
+                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600" key={tag}>
+                            {tag}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </Link>
                 </td>
                 <td className="px-4 py-4">
@@ -114,6 +129,9 @@ function IssueTable({ issues, isLoading = false, searchQuery = '' }) {
                   </span>
                 </td>
                 <td className="whitespace-nowrap px-4 py-4 text-xs text-slate-500">
+                  {formatDueDate(issue.dueDate)}
+                </td>
+                <td className="whitespace-nowrap px-4 py-4 text-xs text-slate-500">
                   {formatIssueDate(issue.updatedAt)}
                 </td>
               </tr>
@@ -122,9 +140,11 @@ function IssueTable({ issues, isLoading = false, searchQuery = '' }) {
               <tr>
                 <td
                   className="px-5 py-12 text-center text-sm text-slate-500"
-                  colSpan="5"
+                  colSpan="6"
                 >
-                  No issues match &ldquo;{searchQuery}&rdquo;.
+                  {searchQuery
+                    ? <>No issues match &ldquo;{searchQuery}&rdquo;.</>
+                    : 'No recent issues yet.'}
                 </td>
               </tr>
             )}
@@ -137,7 +157,7 @@ function IssueTable({ issues, isLoading = false, searchQuery = '' }) {
           issues
         </p>
         <span className="text-xs font-medium text-indigo-600">
-          {isLoading ? 'Updating…' : 'Live issue data'}
+          {isLoading ? 'Updating…' : 'Role-scoped issue data'}
         </span>
       </div>
     </div>

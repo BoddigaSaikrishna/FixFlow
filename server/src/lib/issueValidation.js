@@ -24,14 +24,24 @@ const ADMIN_ISSUE_FIELDS = [
   'priority',
   'status',
   'assignedTechnician',
+  'dueDate',
+  'tags',
 ]
-const REPORTER_ISSUE_FIELDS = ['title', 'description', 'category', 'priority']
+const REPORTER_ISSUE_FIELDS = [
+  'title',
+  'description',
+  'category',
+  'priority',
+  'dueDate',
+  'tags',
+]
 const ISSUE_QUERY_FIELDS = [
   'search',
   'status',
   'priority',
   'category',
   'assignedTechnician',
+  'dueDate',
   'sortBy',
   'sortOrder',
   'page',
@@ -80,6 +90,40 @@ function validateEnum(field, value, values) {
   return value
 }
 
+function validateDueDate(value) {
+  if (value === null) return null
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    invalidInput('INVALID_DUE_DATE', 'Due date must be a calendar date in YYYY-MM-DD format or null.')
+  }
+  const parsed = new Date(`${value}T00:00:00.000Z`)
+  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value) {
+    invalidInput('INVALID_DUE_DATE', 'Due date must be a valid calendar date.')
+  }
+  return parsed
+}
+
+function validateTags(value) {
+  if (!Array.isArray(value) || value.length > 10) {
+    invalidInput('INVALID_TAGS', 'Tags must be an array containing no more than 10 items.')
+  }
+
+  const tags = value.map((tag) => {
+    if (typeof tag !== 'string') {
+      invalidInput('INVALID_TAGS', 'Each tag must be text.')
+    }
+    const normalized = tag.trim()
+    if (normalized.length < 1 || normalized.length > 30) {
+      invalidInput('INVALID_TAGS', 'Each tag must be between 1 and 30 characters.')
+    }
+    return normalized
+  })
+
+  if (new Set(tags.map((tag) => tag.toLowerCase())).size !== tags.length) {
+    invalidInput('INVALID_TAGS', 'Tags must be unique.')
+  }
+  return tags
+}
+
 function validateAssignment(value) {
   if (value === null) {
     return null
@@ -122,6 +166,8 @@ function validateIssueCreate(body, role) {
     status: role === 'Admin' && body.status !== undefined
       ? validateEnum('Status', body.status, ISSUE_STATUSES)
       : 'Open',
+    dueDate: body.dueDate === undefined ? null : validateDueDate(body.dueDate),
+    tags: body.tags === undefined ? [] : validateTags(body.tags),
   }
 
   if (role === 'Admin' && Object.hasOwn(body, 'assignedTechnician')) {
@@ -173,6 +219,12 @@ function validateIssueUpdate(body, role) {
   }
   if (Object.hasOwn(body, 'assignedTechnician')) {
     changes.assignedTechnician = validateAssignment(body.assignedTechnician)
+  }
+  if (Object.hasOwn(body, 'dueDate')) {
+    changes.dueDate = validateDueDate(body.dueDate)
+  }
+  if (Object.hasOwn(body, 'tags')) {
+    changes.tags = validateTags(body.tags)
   }
 
   return changes
@@ -246,6 +298,7 @@ function validateIssueQuery(query) {
     priority: parseEnumQuery(query, 'priority', ISSUE_PRIORITIES),
     category: parseEnumQuery(query, 'category', ISSUE_CATEGORIES),
     assignedTechnician,
+    dueDate: parseEnumQuery(query, 'dueDate', ['overdue', 'today', 'upcoming', 'none']),
     sortBy,
     sortOrder,
     page: parseIntegerQuery(query, 'page', 1, 1, 1000000),

@@ -97,7 +97,7 @@ function AnalyticsPage() {
       : []),
   ].map((metric) => ({
     ...metric,
-    value: isLoading ? '…' : String(metric.value ?? 0),
+    value: isLoading ? '…' : error ? '—' : String(metric.value ?? 0),
   }))
 
   return (
@@ -153,18 +153,28 @@ function AnalyticsPage() {
           <p className="mt-1 text-sm text-slate-600">
             {isLoading
               ? 'Updating report…'
+              : error
+                ? 'Report data is unavailable for these filters.'
               : `${counts?.total ?? 0} matching issues, including ${counts?.createdInPeriod ?? 0} created from ${filters.from} through ${filters.to}.`}
           </p>
         </section>
 
         <section aria-label="Issue charts" className="mt-5 grid gap-5 lg:grid-cols-2">
-          <StatusDonutChart data={data.distributions.statuses} isLoading={isLoading} />
-          <PriorityBarChart data={data.distributions.priorities} isLoading={isLoading} />
-          <CategoryChart data={data.distributions.categories} isLoading={isLoading} />
-          <WorkloadChart data={data.workload} isLoading={isLoading} />
-          <div className="lg:col-span-2">
-            <TrendChart created={data.trends.created} isLoading={isLoading} resolved={data.trends.resolved} />
-          </div>
+          {error ? (
+            <p className="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-500 lg:col-span-2" role="status">
+              Charts are hidden until the selected report filters load successfully.
+            </p>
+          ) : (
+            <>
+              <StatusDonutChart data={data.distributions.statuses} isLoading={isLoading} />
+              <PriorityBarChart data={data.distributions.priorities} isLoading={isLoading} />
+              <CategoryChart data={data.distributions.categories} isLoading={isLoading} />
+              <WorkloadChart data={data.workload} isLoading={isLoading} />
+              <div className="lg:col-span-2">
+                <TrendChart created={data.trends.created} isLoading={isLoading} resolved={data.trends.resolved} />
+              </div>
+            </>
+          )}
         </section>
         <p className="mt-5 text-xs text-slate-400">
           Resolution history is shown only for issues with a recorded resolution date.

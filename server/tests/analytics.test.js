@@ -69,7 +69,11 @@ test('analytics aggregate known fixtures and enforce role visibility across APIs
 
     const firstResponse = await request(api, reporterSession, '/api/issues', {
       method: 'POST',
-      body: issueDetails({ title: 'Reporter open plumbing issue' }),
+      body: issueDetails({
+        title: 'Reporter open plumbing issue',
+        dueDate: '2026-12-31',
+        tags: ['=SUM(1,1)', 'routine'],
+      }),
     })
     const firstIssue = (await firstResponse.json()).issue
     const secondResponse = await request(api, reporterSession, '/api/issues', {
@@ -118,6 +122,7 @@ test('analytics aggregate known fixtures and enforce role visibility across APIs
       saved.createdAt = new Date(value)
       FakeIssue.records.set(id, saved)
     }
+    FakeIssue.records.get(secondIssue.id).resolvedAt = new Date('2026-12-11T13:00:00.000Z')
 
     const adminSummaryResponse = await request(api, adminSession, `/api/analytics/summary${range}`)
     const adminSummary = await adminSummaryResponse.json()
@@ -189,6 +194,12 @@ test('analytics aggregate known fixtures and enforce role visibility across APIs
 
     const reporterSummary = await request(api, reporterSession, `/api/analytics/summary${range}`)
     assert.equal((await reporterSummary.json()).counts.total, 2)
+    const forbiddenTechnicianFilter = await request(
+      api,
+      reporterSession,
+      `/api/analytics/summary${range}&assignedTechnician=${technician.id}`,
+    )
+    assert.equal(forbiddenTechnicianFilter.status, 403)
     const technicianSummary = await request(api, technicianSession, `/api/analytics/summary${range}`)
     const technicianSummaryBody = await technicianSummary.json()
     assert.equal(technicianSummaryBody.counts.total, 1)
@@ -206,7 +217,8 @@ test('analytics aggregate known fixtures and enforce role visibility across APIs
     assert.match(csv, /Reporter resolved electrical issue/)
     assert.doesNotMatch(csv, /Other reporter critical issue/)
     assert.doesNotMatch(csv, /analytics-owner@example\.com/)
-    assert.match(csv, /"Issue ID","Title","Description"/)
+    assert.match(csv, /"Issue ID","Title","Description".*"Due Date","Tags"/)
+    assert.match(csv, /"2026-12-31","'=SUM\(1,1\); routine"/)
 
     const invalidRange = await request(api, adminSession, '/api/analytics/summary?from=2026-12-12&to=2026-12-10')
     assert.equal(invalidRange.status, 400)
@@ -247,7 +259,7 @@ test('empty analytics results and CSV export return safe zero-value responses', 
     const trendsResponse = await request(api, session, `/api/analytics/trends${range}`)
     assert.deepEqual(await trendsResponse.json(), { created: [], resolved: [] })
     const csvResponse = await request(api, session, `/api/reports/issues.csv${range}`)
-    assert.equal(await csvResponse.text(), '"Issue ID","Title","Description","Category","Priority","Status","Reporter","Assigned Technician","Created At","Updated At","Resolved At"')
+    assert.equal(await csvResponse.text(), '"Issue ID","Title","Description","Category","Priority","Status","Reporter","Assigned Technician","Due Date","Tags","Created At","Updated At","Resolved At"')
     assert.equal(csvResponse.headers.get('x-export-truncated'), null)
   } finally {
     await api.close()

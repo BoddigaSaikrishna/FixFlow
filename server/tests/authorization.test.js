@@ -2,6 +2,7 @@ const assert = require('node:assert/strict')
 const bcrypt = require('bcryptjs')
 const { test } = require('node:test')
 const {
+  FakeIssue,
   FakeUser,
   createAuthTestServer,
 } = require('./helpers/createAuthTestServer')
@@ -89,6 +90,126 @@ test('Reporter and Technician cannot access Admin-only user management', async (
     } finally {
       await api.close()
     }
+  }
+})
+
+test('Team directory exposes only public user fields and scopes workload counts by issue visibility', async () => {
+  const api = await createAuthTestServer()
+
+  try {
+    const makeUser = async (name, email, role) => FakeUser.create({
+      name,
+      email,
+      password: await bcrypt.hash('secure-password-123', 12),
+      role,
+    })
+    const admin = await makeUser('Team Admin', 'team-admin@example.com', 'Admin')
+    const reporter = await makeUser('Team Reporter', 'team-reporter@example.com', 'Reporter')
+    const otherReporter = await makeUser('Other Reporter', 'team-other-reporter@example.com', 'Reporter')
+    const technician = await makeUser('Team Technician', 'team-tech@example.com', 'Technician')
+    const otherTechnician = await makeUser('Other Technician', 'team-other-tech@example.com', 'Technician')
+    const addIssue = (id, owner, assignee, status) => {
+      FakeIssue.records.set(id, new FakeIssue({
+        _id: id,
+        title: `Issue ${id}`,
+        description: 'Team workload visibility test.',
+        category: 'Other',
+        priority: 'Low',
+        status,
+        reporter: owner.id,
+        assignedTechnician: assignee.id,
+      }))
+    }
+
+    addIssue('000000000000000000000001', reporter, technician, 'Resolved')
+    addIssue('000000000000000000000002', otherReporter, otherTechnician, 'Open')
+
+    for (const [user, expectedCounts] of [
+      [admin, [[technician.id, 1, 1], [otherTechnician.id, 1, 0]]],
+      [reporter, [[technician.id, 1, 1], [otherTechnician.id, 0, 0]]],
+      [technician, [[technician.id, 1, 1], [otherTechnician.id, 0, 0]]],
+    ]) {
+      const session = await login(api, user.email, 'secure-password-123')
+      assert.equal(session.response.status, 200)
+      const response = await api.request('/api/team')
+      const body = await response.json()
+
+      assert.equal(response.status, 200)
+      assert.equal(body.team.length, 5)
+      for (const [id, assignedIssues, completedIssues] of expectedCounts) {
+        const member = body.team.find((entry) => entry.id === id)
+        assert.equal(member.assignedIssues, assignedIssues)
+        assert.equal(member.completedIssues, completedIssues)
+      }
+      assert.ok(body.team.every((entry) =>
+        !Object.hasOwn(entry, 'email') && !Object.hasOwn(entry, 'password'),
+      ))
+    }
+
+    const unauthenticated = await createAuthTestServer()
+    try {
+      const response = await unauthenticated.request('/api/team')
+      assert.equal(response.status, 401)
+    } finally {
+      await unauthenticated.close()
+    }
+  } finally {
+    await api.close()
+  }
+})
+
+test('users can update only their own name and validated notification preferences', async () => {
+  const api = await createAuthTestServer()
+
+  try {
+    const { user, password } = await createRoleUser('Reporter')
+    const session = await login(api, user.email, password)
+
+    const profileResponse = await api.request('/api/users/me/profile', {
+      method: 'PATCH',
+      csrfToken: session.body.csrfToken,
+      body: { name: 'Updated Reporter Name' },
+    })
+    const profileBody = await profileResponse.json()
+    assert.equal(profileResponse.status, 200)
+    assert.equal(profileBody.user.name, 'Updated Reporter Name')
+    assert.equal(profileBody.user.email, user.email)
+    assert.equal(profileBody.user.role, 'Reporter')
+
+    const preferenceResponse = await api.request('/api/users/me/notification-preferences', {
+      method: 'PATCH',
+      csrfToken: session.body.csrfToken,
+      body: { assignments: false, statusChanges: true, comments: false },
+    })
+    const preferenceBody = await preferenceResponse.json()
+    assert.equal(preferenceResponse.status, 200)
+    assert.deepEqual(preferenceBody.user.notificationPreferences, {
+      assignments: false,
+      statusChanges: true,
+      comments: false,
+    })
+
+    const invalidEmailUpdate = await api.request('/api/users/me/profile', {
+      method: 'PATCH',
+      csrfToken: session.body.csrfToken,
+      body: { name: 'Updated Reporter Name', email: 'new@example.com' },
+    })
+    assert.equal(invalidEmailUpdate.status, 400)
+
+    const invalidPreferences = await api.request('/api/users/me/notification-preferences', {
+      method: 'PATCH',
+      csrfToken: session.body.csrfToken,
+      body: { assignments: 'false', statusChanges: true, comments: false },
+    })
+    assert.equal(invalidPreferences.status, 400)
+
+    const missingCsrf = await api.request('/api/users/me/profile', {
+      method: 'PATCH',
+      body: { name: 'Another Name' },
+    })
+    assert.equal(missingCsrf.status, 403)
+  } finally {
+    await api.close()
   }
 })
 

@@ -3,12 +3,42 @@ const express = require('express')
 const AppError = require('../lib/AppError')
 const { toPublicUser } = require('../lib/userSerialization')
 const { USER_ROLES, validateUserInput } = require('../lib/userValidation')
+const {
+  validateNotificationPreferences,
+  validateProfileInput,
+} = require('../lib/userSettingsValidation')
 const requireRoles = require('../middleware/authorizeRole')
 
 const ADMIN_ROLE_LOCK_ID = 'admin-role-updates'
 
 function createUsersRouter({ UserModel, AdminRoleLockModel, csrf }) {
   const router = express.Router()
+
+  router.get('/me', (req, res) => {
+    res.json({ user: req.user })
+  })
+
+  router.patch('/me/profile', csrf.protect, async (req, res) => {
+    const profile = validateProfileInput(req.body)
+    const user = await UserModel.findById(req.user.id)
+    if (!user) {
+      throw new AppError(404, 'USER_NOT_FOUND', 'The requested user was not found.')
+    }
+    user.name = profile.name
+    await user.save()
+    return res.json({ user: toPublicUser(user) })
+  })
+
+  router.patch('/me/notification-preferences', csrf.protect, async (req, res) => {
+    const notificationPreferences = validateNotificationPreferences(req.body)
+    const user = await UserModel.findById(req.user.id)
+    if (!user) {
+      throw new AppError(404, 'USER_NOT_FOUND', 'The requested user was not found.')
+    }
+    user.notificationPreferences = notificationPreferences
+    await user.save()
+    return res.json({ user: toPublicUser(user) })
+  })
 
   async function updateUserRole(userId, role) {
     try {

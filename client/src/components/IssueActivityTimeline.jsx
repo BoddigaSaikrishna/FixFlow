@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
 import { apiRequest } from '../lib/api.js'
-import { formatIssueDate } from '../lib/issues.js'
+import { formatDueDate, formatIssueDate } from '../lib/issues.js'
 
 const descriptions = {
   issue_created: 'created this issue',
   issue_status_changed: 'changed the issue status',
   issue_priority_changed: 'changed the priority',
+  issue_due_date_changed: 'changed the due date',
+  issue_tags_changed: 'updated the tags',
   issue_assigned: 'assigned a Technician',
   issue_unassigned: 'removed the Technician assignment',
   comment_created: 'added a comment',
@@ -19,6 +21,14 @@ function activityDetail(activity) {
   }
   if (activity.action === 'issue_priority_changed') {
     return `${activity.details.before} → ${activity.details.after}`
+  }
+  if (activity.action === 'issue_due_date_changed') {
+    return `${formatDueDate(activity.details.before)} → ${formatDueDate(activity.details.after)}`
+  }
+  if (activity.action === 'issue_tags_changed') {
+    const before = activity.details.before.join(', ') || 'No tags'
+    const after = activity.details.after.join(', ') || 'No tags'
+    return `${before} → ${after}`
   }
   return ''
 }

@@ -1,6 +1,7 @@
 const mongoose = require('mongoose')
 const AppError = require('../lib/AppError')
 const { combineFilters, visibleIssuesFilter } = require('../lib/issueAccess')
+const { createNotifications } = require('../lib/notificationEvents')
 const {
   NEXT_TECHNICIAN_STATUS,
   validateIssueCreate,
@@ -24,6 +25,7 @@ function populatedIssue(query) {
 
 function buildIssueFilters(user, filters) {
   const filter = {}
+  let dueDateFilter = {}
   const visibleFilter = visibleIssuesFilter(user)
 
   if (filters.status) filter.status = filters.status
@@ -32,6 +34,29 @@ function buildIssueFilters(user, filters) {
   if (filters.assignedTechnician) {
     filter.assignedTechnician = new mongoose.Types.ObjectId(filters.assignedTechnician)
   }
+  if (filters.dueDate === 'none') {
+    dueDateFilter = { dueDate: null }
+  } else if (filters.dueDate) {
+    const now = new Date()
+    const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()))
+    const tomorrow = new Date(today.getTime() + 24 * 60 * 60 * 1000)
+    if (filters.dueDate === 'overdue') {
+      dueDateFilter = {
+        dueDate: { $lt: today },
+        status: { $in: ['Open', 'In Progress'] },
+      }
+    } else if (filters.dueDate === 'today') {
+      dueDateFilter = {
+        dueDate: { $gte: today, $lt: tomorrow },
+        status: { $in: ['Open', 'In Progress'] },
+      }
+    } else if (filters.dueDate === 'upcoming') {
+      dueDateFilter = {
+        dueDate: { $gte: tomorrow },
+        status: { $in: ['Open', 'In Progress'] },
+      }
+    }
+  }
   if (filters.searchExpression) {
     filter.$or = [
       { title: filters.searchExpression },
@@ -39,7 +64,7 @@ function buildIssueFilters(user, filters) {
     ]
   }
 
-  return combineFilters(visibleFilter, filter)
+  return combineFilters(visibleFilter, filter, dueDateFilter)
 }
 
 function prioritySortStages(sortOrder, skip, limit) {
@@ -61,7 +86,12 @@ function prioritySortStages(sortOrder, skip, limit) {
   ]
 }
 
-function createIssueController({ IssueModel, UserModel, ActivityModel }) {
+function createIssueController({
+  IssueModel,
+  UserModel,
+  ActivityModel,
+  NotificationModel,
+}) {
   async function recordActivity(issue, actor, action, details) {
     await ActivityModel.create({
       issue: issue._id,
@@ -172,10 +202,22 @@ function createIssueController({ IssueModel, UserModel, ActivityModel }) {
     await recordActivity(issue, req.user.id, 'issue_created', {
       status: issue.status,
       priority: issue.priority,
+      dueDate: issue.dueDate ? issue.dueDate.toISOString().slice(0, 10) : null,
+      tags: issue.tags || [],
       assignedTechnician: referenceId(issue.assignedTechnician)
         ? String(referenceId(issue.assignedTechnician))
         : null,
     })
+    if (issue.assignedTechnician) {
+      await createNotifications({
+        actorId: req.user.id,
+        issueId: issue._id,
+        NotificationModel,
+        recipientIds: [issue.assignedTechnician],
+        type: 'assignment',
+        UserModel,
+      })
+    }
     await issue.populate([
       { path: 'reporter', select: SAFE_USER_FIELDS },
       { path: 'assignedTechnician', select: SAFE_USER_FIELDS },
@@ -243,6 +285,30 @@ function createIssueController({ IssueModel, UserModel, ActivityModel }) {
       })
     }
     if (
+      Object.hasOwn(changes, 'dueDate') &&
+      String(changes.dueDate || '') !== String(issue.dueDate || '')
+    ) {
+      activityEvents.push({
+        action: 'issue_due_date_changed',
+        details: {
+          before: issue.dueDate ? new Date(issue.dueDate).toISOString().slice(0, 10) : null,
+          after: changes.dueDate ? changes.dueDate.toISOString().slice(0, 10) : null,
+        },
+      })
+    }
+    if (
+      Object.hasOwn(changes, 'tags') &&
+      JSON.stringify(changes.tags) !== JSON.stringify(issue.tags || [])
+    ) {
+      activityEvents.push({
+        action: 'issue_tags_changed',
+        details: {
+          before: issue.tags || [],
+          after: changes.tags,
+        },
+      })
+    }
+    if (
       Object.hasOwn(changes, 'assignedTechnician') &&
       String(referenceId(changes.assignedTechnician) || '') !==
         String(referenceId(issue.assignedTechnician) || '')
@@ -271,6 +337,29 @@ function createIssueController({ IssueModel, UserModel, ActivityModel }) {
 
     for (const event of activityEvents) {
       await recordActivity(updatedIssue, req.user.id, event.action, event.details)
+    }
+    if (activityEvents.some((event) => event.action === 'issue_status_changed')) {
+      await createNotifications({
+        actorId: req.user.id,
+        issueId: updatedIssue._id,
+        NotificationModel,
+        recipientIds: [
+          updatedIssue.reporter,
+          updatedIssue.assignedTechnician,
+        ],
+        type: 'status_change',
+        UserModel,
+      })
+    }
+    if (activityEvents.some((event) => event.action === 'issue_assigned')) {
+      await createNotifications({
+        actorId: req.user.id,
+        issueId: updatedIssue._id,
+        NotificationModel,
+        recipientIds: [updatedIssue.assignedTechnician],
+        type: 'assignment',
+        UserModel,
+      })
     }
 
     await updatedIssue.populate([

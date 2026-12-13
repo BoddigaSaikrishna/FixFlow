@@ -9,6 +9,8 @@ const emptyIssue = {
   priority: 'Medium',
   status: 'Open',
   assignedTechnician: '',
+  dueDate: '',
+  tags: '',
 }
 
 function IssueForm({ issue, isAdmin, isSubmitting, onSubmit, submitLabel }) {
@@ -19,6 +21,8 @@ function IssueForm({ issue, isAdmin, isSubmitting, onSubmit, submitLabel }) {
     priority: issue.priority || 'Medium',
     status: issue.status || 'Open',
     assignedTechnician: issue.assignedTechnician?.id || issue.assignedTechnician?._id || '',
+    dueDate: issue.dueDate ? new Date(issue.dueDate).toISOString().slice(0, 10) : '',
+    tags: issue.tags?.join(', ') || '',
   } : emptyIssue)
   const [technicians, setTechnicians] = useState([])
   const [techniciansError, setTechniciansError] = useState('')
@@ -58,6 +62,11 @@ function IssueForm({ issue, isAdmin, isSubmitting, onSubmit, submitLabel }) {
       description: form.description,
       category: form.category,
       priority: form.priority,
+      dueDate: form.dueDate || null,
+      tags: form.tags
+        .split(',')
+        .map((tag) => tag.trim())
+        .filter(Boolean),
       ...(isAdmin
         ? {
             status: form.status,
@@ -102,7 +111,7 @@ function IssueForm({ issue, isAdmin, isSubmitting, onSubmit, submitLabel }) {
         />
       </div>
 
-      <div className={`grid gap-4 ${isAdmin ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-2'}`}>
+      <div className={`grid gap-4 ${isAdmin ? 'sm:grid-cols-2 lg:grid-cols-3' : 'sm:grid-cols-2'}`}>
         <div>
           <label className="mb-1.5 block text-sm font-medium text-slate-700" htmlFor="issue-category">
             Category
@@ -175,6 +184,31 @@ function IssueForm({ issue, isAdmin, isSubmitting, onSubmit, submitLabel }) {
             )}
           </div>
         )}
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <label>
+          <span className="mb-1.5 block text-sm font-medium text-slate-700">Due date</span>
+          <input
+            className="h-11 w-full rounded-lg border border-slate-300 px-3 text-sm outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100"
+            name="dueDate"
+            onChange={updateField}
+            type="date"
+            value={form.dueDate}
+          />
+        </label>
+        <label>
+          <span className="mb-1.5 block text-sm font-medium text-slate-700">Tags</span>
+          <input
+            className="h-11 w-full rounded-lg border border-slate-300 px-3 text-sm outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100"
+            maxLength="330"
+            name="tags"
+            onChange={updateField}
+            placeholder="Comma-separated, up to 10"
+            value={form.tags}
+          />
+          <span className="mt-1 block text-xs text-slate-500">Each tag can contain up to 30 characters.</span>
+        </label>
       </div>
 
       <div className="flex flex-wrap gap-3 border-t border-slate-100 pt-5">

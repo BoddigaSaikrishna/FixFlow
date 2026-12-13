@@ -1,4 +1,5 @@
 const mongoose = require('mongoose')
+const AppError = require('../lib/AppError')
 const { combineFilters, visibleIssuesFilter } = require('../lib/issueAccess')
 const {
   EXPORT_ROW_LIMIT,
@@ -12,6 +13,10 @@ const {
 } = require('../lib/issueValidation')
 
 function buildAnalyticsFilter(user, filters) {
+  if (filters.assignedTechnician && user.role !== 'Admin') {
+    throw new AppError(403, 'FORBIDDEN', 'Only Admins may filter reports by Technician.')
+  }
+
   const filter = {}
   if (filters.status) filter.status = filters.status
   if (filters.priority) filter.priority = filters.priority
@@ -203,6 +208,8 @@ function createAnalyticsController({ IssueModel, UserModel }) {
         'Status',
         'Reporter',
         'Assigned Technician',
+        'Due Date',
+        'Tags',
         'Created At',
         'Updated At',
         'Resolved At',
@@ -216,6 +223,8 @@ function createAnalyticsController({ IssueModel, UserModel }) {
         issue.status,
         issue.reporter?.name,
         issue.assignedTechnician?.name,
+        issue.dueDate?.toISOString?.().slice(0, 10) || issue.dueDate,
+        (issue.tags || []).join('; '),
         issue.createdAt?.toISOString?.() || issue.createdAt,
         issue.updatedAt?.toISOString?.() || issue.updatedAt,
         issue.resolvedAt?.toISOString?.() || issue.resolvedAt,

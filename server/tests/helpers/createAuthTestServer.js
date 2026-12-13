@@ -16,6 +16,7 @@ const testConfig = {
 class FakeQuery {
   constructor(execute) {
     this.execute = execute
+    this.limitCount = null
   }
 
   select() {
@@ -26,12 +27,37 @@ class FakeQuery {
     return this
   }
 
-  sort() {
+  sort(sortSpec) {
+    this.sortSpec = sortSpec
+    return this
+  }
+
+  limit(count) {
+    this.limitCount = count
     return this
   }
 
   then(resolve, reject) {
-    return Promise.resolve().then(this.execute).then(resolve, reject)
+    return Promise.resolve()
+      .then(this.execute)
+      .then((result) => {
+        if (!Array.isArray(result)) return result
+        let ordered = [...result]
+        if (this.sortSpec) {
+          ordered.sort((left, right) => {
+            for (const [field, direction] of Object.entries(this.sortSpec)) {
+              const leftValue = left[field]
+              const rightValue = right[field]
+              if (leftValue !== rightValue) {
+                return (leftValue < rightValue ? -1 : 1) * direction
+              }
+            }
+            return 0
+          })
+        }
+        return this.limitCount === null ? ordered : ordered.slice(0, this.limitCount)
+      })
+      .then(resolve, reject)
   }
 }
 
@@ -41,6 +67,11 @@ class FakeUser {
     this._id = data._id || crypto.randomBytes(12).toString('hex')
     this.id = this._id
     this.createdAt = data.createdAt || new Date()
+    this.notificationPreferences = data.notificationPreferences || {
+      assignments: true,
+      statusChanges: true,
+      comments: true,
+    }
   }
 
   toObject() {
@@ -50,6 +81,7 @@ class FakeUser {
       email: this.email,
       password: this.password,
       role: this.role,
+      notificationPreferences: this.notificationPreferences,
       createdAt: this.createdAt,
     }
   }
@@ -74,6 +106,11 @@ function matchesIssueFilter(issue, filter) {
     }
     if (field === '$or') {
       return expected.some((part) => matchesIssueFilter(issue, part))
+    }
+    if (field === '$expr') {
+      const regexMatch = expected.$regexMatch
+      return regexMatch?.input?.$toString === '$_id' &&
+        new RegExp(regexMatch.regex, regexMatch.options).test(String(issue._id))
     }
 
     const actual = field === '_id'
@@ -123,6 +160,8 @@ function cloneIssue(issue) {
     status: issue.status,
     reporter: referencedId(issue.reporter),
     assignedTechnician: referencedId(issue.assignedTechnician),
+    dueDate: issue.dueDate || null,
+    tags: issue.tags || [],
     resolvedAt: issue.resolvedAt,
     createdAt: issue.createdAt,
     updatedAt: issue.updatedAt,
@@ -141,6 +180,10 @@ class FakeIssueQuery {
   populate(path, select) {
     const paths = Array.isArray(path) ? path : [{ path, select }]
     this.populatePaths.push(...paths)
+    return this
+  }
+
+  select() {
     return this
   }
 
@@ -203,6 +246,8 @@ class FakeIssue {
     this.id = this._id
     this.reporter = referencedId(data.reporter)
     this.assignedTechnician = referencedId(data.assignedTechnician) || null
+    this.dueDate = data.dueDate || null
+    this.tags = data.tags || []
     this.createdAt = data.createdAt || new Date()
     this.updatedAt = data.updatedAt || this.createdAt
     this.resolvedAt = data.resolvedAt || null
@@ -223,6 +268,19 @@ class FakeIssue {
 function createFakeCollection(populatedUserField) {
   const records = new Map()
 
+  function matchesFilter(document, filter) {
+    return Object.entries(filter).every(([field, expected]) => {
+      const actual = referencedId(document[field])
+      if (expected?.$in) {
+        return expected.$in.some((value) =>
+          String(referencedId(value)) === String(actual),
+        )
+      }
+      if (actual == null || expected == null) return actual == null && expected == null
+      return String(actual) === String(referencedId(expected))
+    })
+  }
+
   function makeDocument(data) {
     const document = {
       ...data,
@@ -231,6 +289,7 @@ function createFakeCollection(populatedUserField) {
       createdAt: data.createdAt || new Date(Date.now() + records.size),
       updatedAt: data.updatedAt || new Date(Date.now() + records.size),
     }
+
     document.id = document._id
     document.populate = async (path, select) => {
       await populateDocument(document, path, select)
@@ -327,9 +386,7 @@ function createFakeCollection(populatedUserField) {
     find(filter = {}) {
       return new Query(() =>
         [...records.values()]
-          .filter((document) => Object.entries(filter).every(([field, value]) =>
-            String(referencedId(document[field])) === String(referencedId(value)),
-          ))
+          .filter((document) => matchesFilter(document, filter))
           .map((document) => makeDocument(document)),
       )
     },
@@ -342,9 +399,7 @@ function createFakeCollection(populatedUserField) {
     findOneAndUpdate(filter, update) {
       return new Query(() => {
         const document = [...records.values()].find((item) =>
-          Object.entries(filter).every(([field, value]) =>
-            String(referencedId(item[field])) === String(referencedId(value)),
-          ),
+          matchesFilter(item, filter),
         )
         if (!document) return null
         Object.assign(document, update.$set)
@@ -355,9 +410,7 @@ function createFakeCollection(populatedUserField) {
     },
     async deleteOne(filter) {
       const document = [...records.values()].find((item) =>
-        Object.entries(filter).every(([field, value]) =>
-          String(referencedId(item[field])) === String(referencedId(value)),
-        ),
+        matchesFilter(item, filter),
       )
       if (!document) return { deletedCount: 0 }
       records.delete(String(document._id))
@@ -365,12 +418,18 @@ function createFakeCollection(populatedUserField) {
     },
     countDocuments(filter = {}) {
       return new Query(() =>
-        [...records.values()].filter((document) =>
-          Object.entries(filter).every(([field, value]) =>
-            String(referencedId(document[field])) === String(referencedId(value)),
-          ),
-        ).length,
+        [...records.values()].filter((document) => matchesFilter(document, filter)).length,
       )
+    },
+    async updateMany(filter, update) {
+      let modifiedCount = 0
+      for (const document of records.values()) {
+        if (matchesFilter(document, filter)) {
+          Object.assign(document, update.$set)
+          modifiedCount += 1
+        }
+      }
+      return { acknowledged: true, modifiedCount, nModified: modifiedCount }
     },
     reset() {
       records.clear()
@@ -385,6 +444,7 @@ FakeUser.records = new Map()
 FakeIssue.records = new Map()
 const FakeComment = createFakeCollection('author')
 const FakeActivity = createFakeCollection('actor')
+const FakeNotification = createFakeCollection('actor')
 let transactionTail = Promise.resolve()
 
 class FakeSession {
@@ -458,7 +518,11 @@ FakeUser.findById = (id) =>
 FakeUser.find = (filter = {}) =>
   new FakeQuery(() =>
     [...FakeUser.records.values()].filter((user) =>
-      Object.entries(filter).every(([key, value]) => user[key] === value),
+      Object.entries(filter).every(([key, value]) =>
+        value instanceof RegExp
+          ? value.test(String(user[key] || ''))
+          : user[key] === value,
+      ),
     ),
   )
 
@@ -670,6 +734,7 @@ async function createAuthTestServer() {
   FakeIssue.records.clear()
   FakeComment.reset()
   FakeActivity.reset()
+  FakeNotification.reset()
   fakeAdminRoleLock.reset()
   const app = createApp({
     User: FakeUser,
@@ -677,6 +742,7 @@ async function createAuthTestServer() {
     Activity: FakeActivity,
     Comment: FakeComment,
     Issue: FakeIssue,
+    Notification: FakeNotification,
     config: testConfig,
   })
   const server = app.listen(0, '127.0.0.1')
@@ -750,6 +816,7 @@ module.exports = {
   FakeIssue,
   FakeComment,
   FakeActivity,
+  FakeNotification,
   fakeAdminRoleLock,
   TEST_ORIGIN,
   createAuthTestServer,

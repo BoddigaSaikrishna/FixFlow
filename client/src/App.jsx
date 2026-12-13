@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import DashboardHeader from './components/DashboardHeader.jsx'
 import IssueTable from './components/IssueTable.jsx'
@@ -21,9 +21,7 @@ function App() {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
   const firstName = user?.name?.trim().split(/\s+/)[0] || 'there'
-  const [activeSection, setActiveSection] = useState('Overview')
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false)
-  const [searchQuery, setSearchQuery] = useState('')
   const [summary, setSummary] = useState(null)
   const [analyticsSummary, setAnalyticsSummary] = useState(null)
   const [isLoading, setIsLoading] = useState(true)
@@ -53,33 +51,17 @@ function App() {
     }
   }, [])
 
-  const filteredIssues = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase()
-
-    if (!query) {
-      return summary?.recentIssues || []
-    }
-
-    return (summary?.recentIssues || []).filter((issue) =>
-      [issue.id, issue._id, issue.title, issue.description, issue.category, issueUserName(issue.assignedTechnician)]
-        .join(' ')
-        .toLowerCase()
-        .includes(query),
-    )
-  }, [searchQuery, summary])
-
   const dashboardMetrics = metrics.map((metric, index) => {
     const countKeys = ['total', 'open', 'inProgress', 'resolved']
     return {
       ...metric,
-      value: isLoading ? '…' : String(analyticsSummary?.counts[countKeys[index]] ?? 0),
+      value: isLoading ? '…' : loadError ? '—' : String(analyticsSummary?.counts[countKeys[index]] ?? 0),
       change: null,
       period: '',
     }
   })
 
-  const handleNavigation = (section) => {
-    setActiveSection(section)
+  const handleNavigation = () => {
     setIsMobileNavOpen(false)
   }
 
@@ -100,7 +82,6 @@ function App() {
       )}
 
       <Sidebar
-        activeSection={activeSection}
         isOpen={isMobileNavOpen}
         onLogout={handleLogout}
         onNavigate={handleNavigation}
@@ -109,9 +90,8 @@ function App() {
 
       <div className="min-h-screen lg:pl-[260px]">
         <DashboardHeader
+          isMenuOpen={isMobileNavOpen}
           onMenuClick={() => setIsMobileNavOpen(true)}
-          onSearchChange={setSearchQuery}
-          searchQuery={searchQuery}
           user={user}
         />
 
@@ -131,10 +111,6 @@ function App() {
                 <p className="mt-2 text-sm text-slate-500 sm:text-base">
                   Here&apos;s what&apos;s happening across your facilities today.
                 </p>
-              </div>
-              <div className="flex items-center gap-2 text-sm text-slate-500">
-                <span className="size-2 rounded-full bg-emerald-500" />
-                All systems operational
               </div>
             </div>
 
@@ -169,7 +145,13 @@ function App() {
                   View all issues
                 </Link>
               </div>
-              <IssueTable issues={filteredIssues} isLoading={isLoading} searchQuery={searchQuery} />
+              {loadError ? (
+                <p className="rounded-xl border border-rose-200 bg-rose-50 px-5 py-8 text-center text-sm text-rose-700" role="status">
+                  Recent issues are unavailable until the dashboard can reach the API.
+                </p>
+              ) : (
+                <IssueTable issues={summary?.recentIssues || []} isLoading={isLoading} />
+              )}
             </section>
 
             <section aria-labelledby="workflow-summary-title" className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm shadow-slate-200/40">
@@ -189,7 +171,9 @@ function App() {
                 ].map(([label, count]) => (
                   <div className="flex items-center justify-between border-b border-slate-100 pb-3 last:border-0 last:pb-0" key={label}>
                     <dt className="text-sm text-slate-600">{label}</dt>
-                    <dd className="text-sm font-semibold text-slate-900">{isLoading ? '…' : count ?? 0}</dd>
+                    <dd className="text-sm font-semibold text-slate-900">
+                      {isLoading ? '…' : loadError ? '—' : count ?? 0}
+                    </dd>
                   </div>
                 ))}
               </dl>
@@ -203,10 +187,6 @@ function App() {
       </div>
     </div>
   )
-}
-
-function issueUserName(user) {
-  return user?.name || ''
 }
 
 export default App

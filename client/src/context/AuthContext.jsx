@@ -91,6 +91,10 @@ function AuthProvider({ children }) {
     setUser(null)
   }, [])
 
+  const updateUser = useCallback((updatedUser) => {
+    setUser(updatedUser)
+  }, [])
+
   const value = useMemo(
     () => ({
       user,
@@ -101,6 +105,7 @@ function AuthProvider({ children }) {
       login,
       register,
       logout,
+      updateUser,
     }),
     [
       user,
@@ -111,6 +116,7 @@ function AuthProvider({ children }) {
       login,
       register,
       logout,
+      updateUser,
     ],
   )
 

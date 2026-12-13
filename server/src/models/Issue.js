@@ -48,6 +48,14 @@ const issueSchema = new mongoose.Schema(
       ref: 'User',
       default: null,
     },
+    dueDate: {
+      type: Date,
+      default: null,
+    },
+    tags: {
+      type: [String],
+      default: [],
+    },
     resolvedAt: {
       type: Date,
       default: null,
@@ -59,5 +67,6 @@ const issueSchema = new mongoose.Schema(
 issueSchema.index({ reporter: 1, createdAt: -1 })
 issueSchema.index({ assignedTechnician: 1, createdAt: -1 })
 issueSchema.index({ status: 1, category: 1, priority: 1, createdAt: -1 })
+issueSchema.index({ dueDate: 1, status: 1 })
 
 module.exports = mongoose.models.Issue || mongoose.model('Issue', issueSchema)
