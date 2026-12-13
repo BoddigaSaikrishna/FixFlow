@@ -201,3 +201,72 @@ database persistence and the issue-to-reporter reference for that test URI; it
 does not verify a separately configured `MONGODB_URI`. Admin role changes use
 MongoDB transactions to protect the last-Admin rule, so the deployment must
 support transactions (as MongoDB Atlas does).
+
+
+ 
+
+## Application Screenshots
+
+### Dashboard
+![Dashboard](screenshots/Dashboard.png.jpeg)
+
+### Issue Management
+![Issues](screenshots/Issues.png.jpeg)
+
+### Reports and Analytics
+![Reports](screenshots/Reports.png.jpeg)
+
+### Settings
+![Settings](screenshots/Settings.png.jpeg)
+
+### Team Directory
+![Teams](screenshots/Teams.png.jpeg)
+
+### User Management
+![User Management](screenshots/Usermanagement.png.jpeg)
+
+## System Architecture
+
+```mermaid
+flowchart TD
+    A[React Frontend - Vite] --> B[Express REST API]
+    B --> C[Authentication and CSRF]
+    B --> D[Controllers and Business Logic]
+    D --> E[Mongoose Models]
+    E --> F[(MongoDB Atlas)]
+```
+
+## AI-Assisted Development Experience
+
+Code0 was used as an AI-assisted development tool during FixFlow development.
+
+### Development Activities
+
+1. Issue management: Assisted with role-based workflows, validation, due dates and tags.
+2. Notifications: Assisted with notification generation and user notification preferences.
+3. Global Search and Team Directory: Assisted with search APIs, team APIs and frontend components.
+4. Analytics and Reports: Assisted with report filters and secure CSV export.
+5. Automated Testing: Assisted with backend tests and Playwright workflows.
+
+I independently reviewed the implementation, ran available tests and manually verified the application's major workflows.
+
+## Testing Summary
+
+- Backend tests: 33 passed, 1 skipped (previous recorded test run).
+- Frontend lint: Passed.
+- Production build: Passed.
+- Playwright workflows: 4 passed.
+- Live application: Manually tested.
+
+### Known Limitations
+
+- The optional MongoDB integration test was skipped because `MONGODB_TEST_URI` was not configured.
+- Playwright browser workflows use mocked API responses.
+- Frontend bundle-size optimization remains an improvement opportunity.
+
+## Deployment Links
+
+- Frontend: https://fixflow-client.vercel.app
+- Backend: https://fixflow-backend-zb47.onrender.com
+- GitHub: https://github.com/BoddigaSaikrishna/FixFlow
+
